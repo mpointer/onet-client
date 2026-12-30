@@ -1,0 +1,30 @@
+test/client.test.ts
+  s_691d02f3ec1dec::t_ce1342ec542451 152
+README.md
+  s_691d02f3ec1dec::t_ce1342ec542451 27
+  s_691d02f3ec1dec::t_aa7ff276c14edb 88
+src/client.ts
+  s_691d02f3ec1dec::t_5558304cf4ac88 22,145-146,151-152,299-310,367-372,378,383,395,400
+src/guards.ts
+  s_691d02f3ec1dec::t_5558304cf4ac88 1-123
+test/guards.test.ts
+  s_691d02f3ec1dec::t_ce1342ec542451 1-96
+CHANGELOG.md
+  s_691d02f3ec1dec::t_2e0c9a14620763 12-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5682195d3d667bf39d2f1b6c4c8e5461df0f0ae2",
+  "prompts": {},
+  "sessions": {
+    "s_691d02f3ec1dec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a580c4f7-2f37-4925-9868-9deaa78ca43e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Mike Pointer <mpointer@gmail.com>"
+    }
+  }
+}
