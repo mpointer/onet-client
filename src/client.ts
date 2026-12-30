@@ -19,6 +19,7 @@
  * https://services.onetcenter.org/help/license_data.
  */
 import { assertOnetCode, assertResource } from './codes.js';
+import { checkJobOutlook, checkJobZone, checkOccupation, checkSearchPage } from './guards.js';
 import {
   answersToString,
   type InterestProfilerAnswerOption,
@@ -141,12 +142,14 @@ export type OutlookCategory = 'Bright' | 'Average' | 'Below Average';
 /**
  * `/mnm/careers/{code}/job_outlook`. Salary figures are BLS OES estimates in
  * dollars; when an estimate exceeds the published maximum the service sends
- * the `_over` field instead of the base one.
+ * the `_over` field instead of the base one. `salary` and `bright_outlook`
+ * are optional in the service's reference; `outlook` is not.
  */
 export interface JobOutlook {
   outlook: { category: OutlookCategory | string; description: string };
   bright_outlook?: BrightOutlookCategory[];
-  salary: {
+  /** Absent when the service has no wage estimates for the occupation. */
+  salary?: {
     soc_code: string;
     annual_10th_percentile?: number;
     annual_10th_percentile_over?: number;
@@ -293,6 +296,18 @@ export class OnetClient {
     return this.getUrl<T>(this.url(path, query));
   }
 
+  /**
+   * GET a typed report and check its shape (see guards.ts). A body that does
+   * not fit throws `OnetApiError` with status 0 and the body attached, rather
+   * than coming back typed as something it is not.
+   */
+  private async checked<T>(path: string, query: Query | undefined, what: string, check: (body: unknown) => string | null): Promise<T> {
+    const body = await this.get<unknown>(path, query);
+    const reason = check(body);
+    if (reason) throw new OnetApiError(`Malformed ${what} from ${path}: ${reason}`, 0, this.url(path, query), body);
+    return body as T;
+  }
+
   private async getUrl<T>(url: string): Promise<T> {
     const headers: Record<string, string> = { 'X-API-Key': this.apiKey, Accept: 'application/json' };
     if (this.userAgent) headers['User-Agent'] = this.userAgent;
@@ -349,18 +364,24 @@ export class OnetClient {
   /** Keyword search over My Next Move careers (`/mnm/search`). Closest match first; 20 per page by default. */
   async search(keyword: string, options: { start?: number; end?: number } = {}): Promise<SearchPage> {
     if (!keyword.trim()) throw new TypeError('search keyword must not be empty');
-    return this.get<SearchPage>('mnm/search', { keyword, start: options.start, end: options.end });
+    const query: Query = { keyword, start: options.start, end: options.end };
+    const page = await this.checked<SearchPage>('mnm/search', query, 'search page', checkSearchPage);
+    // The check lets `career` and a hit's `tags` be absent; fill in empty
+    // ones so the type holds and `hit.tags.bright_outlook` cannot throw.
+    page.career ??= [];
+    for (const hit of page.career) hit.tags ??= {};
+    return page;
   }
 
   /** The top search hit for a title, or null when nothing matched. */
   async resolveCode(title: string): Promise<Career | null> {
     const page = await this.search(title, { end: 1 });
-    return page.career?.[0] ?? null;
+    return page.career[0] ?? null;
   }
 
   /** Outlook category, Bright Outlook categories and BLS salary figures (`/mnm/careers/{code}/job_outlook`). */
   async careerOutlook(code: string): Promise<JobOutlook> {
-    return this.get<JobOutlook>(`mnm/careers/${assertOnetCode(code)}/job_outlook`);
+    return this.checked<JobOutlook>(`mnm/careers/${assertOnetCode(code)}/job_outlook`, undefined, 'job outlook', checkJobOutlook);
   }
 
   /** Any other My Next Move career report (`knowledge`, `skills`, `abilities`, `personality`, `technology`, `education`, `check_out_my_state`, `explore_more`), untyped. */
@@ -372,12 +393,15 @@ export class OnetClient {
 
   /** Occupation overview (`/online/occupations/{code}/`): title, description, Bright Outlook categories, report links. */
   async occupation(code: string): Promise<Occupation> {
-    return this.get<Occupation>(`online/occupations/${assertOnetCode(code)}/`);
+    const occupation = await this.checked<Occupation>(`online/occupations/${assertOnetCode(code)}/`, undefined, 'occupation', checkOccupation);
+    occupation.tags ??= {};
+    for (const hit of occupation.also_see ?? []) hit.tags ??= {};
+    return occupation;
   }
 
   /** Job Zone 1 to 5 with its education, experience and training text. */
   async jobZone(code: string): Promise<JobZone> {
-    return this.get<JobZone>(`online/occupations/${assertOnetCode(code)}/summary/job_zone`);
+    return this.checked<JobZone>(`online/occupations/${assertOnetCode(code)}/summary/job_zone`, undefined, 'job zone', checkJobZone);
   }
 
   /** Any summary report, untyped (`/online/occupations/{code}/summary/{resource}`). */
@@ -446,23 +470,40 @@ export class OnetClient {
 
   /**
    * The Interest Profiler question set: the 60-item form or the 30-item
-   * Mini-IP, followed through pagination. Throws if the service returns a
-   * different number of questions than the form declares, since a partial
-   * set cannot be scored.
+   * Mini-IP, followed through pagination. Throws `OnetApiError` unless the
+   * service returns exactly the indices 1..form, each once, each with one of
+   * the six RIASEC areas and non-empty text, since answers are positional
+   * and a partial or mislabelled set cannot be scored. Questions are kept in
+   * the order the service returned them.
    */
   async interestProfilerQuestions(form: InterestProfilerForm = 60): Promise<InterestProfilerQuestionSet> {
     const path = form === 30 ? 'mnm/interestprofiler/questions_30' : 'mnm/interestprofiler/questions';
     const questions: InterestProfilerQuestion[] = [];
     let answerOptions: InterestProfilerAnswerOption[] = [];
+    const seen = new Set<number>();
     for await (const page of this.pages<RawQuestionPage>(path, { start: 1, end: form })) {
       if (!Array.isArray(page.question) || !Array.isArray(page.answer_option)) {
         throw new OnetApiError(`Malformed Interest Profiler page from ${path}`, 0, this.url(path), page);
       }
       answerOptions = page.answer_option.map((o) => ({ value: o.value, name: o.name }));
-      for (const q of page.question) {
-        questions.push({ index: q.index, area: q.area as RiasecArea, text: q.text });
+      for (const q of page.question as unknown[]) {
+        const fail = (why: string) => new OnetApiError(`Malformed Interest Profiler question from ${path}: ${why}`, 0, this.url(path), q);
+        if (typeof q !== 'object' || q === null) throw fail('not an object');
+        const { index, area, text } = q as Record<string, unknown>;
+        if (typeof index !== 'number' || !Number.isInteger(index) || index < 1 || index > form) {
+          throw fail(`question index must be an integer 1 to ${form}; got ${JSON.stringify(index)}`);
+        }
+        if (seen.has(index)) throw fail(`duplicate question index ${index}`);
+        if (typeof area !== 'string' || !(RIASEC_AREAS as readonly string[]).includes(area)) {
+          throw fail(`question ${index} has area ${JSON.stringify(area)}, not one of ${RIASEC_AREAS.join(', ')}`);
+        }
+        if (typeof text !== 'string' || text === '') throw fail(`question ${index} has no text`);
+        seen.add(index);
+        questions.push({ index, area: area as RiasecArea, text });
       }
     }
+    // With every index a distinct integer in 1..form, the count check below
+    // also proves the set is exactly 1..form with none missing.
     if (questions.length !== form) {
       throw new OnetApiError(`Expected ${form} Interest Profiler questions, got ${questions.length}`, 0, this.url(path), null);
     }
