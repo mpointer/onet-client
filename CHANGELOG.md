@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Behavior changes:
+
+- `interestProfilerQuestions` throws `OnetApiError` when a question's
+  `index` is not an integer in 1..form or is repeated, its `area` is not
+  one of the six RIASEC areas, or its `text` is missing or empty. It used
+  to check only the question count, so a duplicated index or an unknown
+  area passed through typed as valid.
+
 ## 0.2.0
 
 Behavior changes:

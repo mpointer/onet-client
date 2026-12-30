@@ -446,23 +446,40 @@ export class OnetClient {
 
   /**
    * The Interest Profiler question set: the 60-item form or the 30-item
-   * Mini-IP, followed through pagination. Throws if the service returns a
-   * different number of questions than the form declares, since a partial
-   * set cannot be scored.
+   * Mini-IP, followed through pagination. Throws `OnetApiError` unless the
+   * service returns exactly the indices 1..form, each once, each with one of
+   * the six RIASEC areas and non-empty text, since answers are positional
+   * and a partial or mislabelled set cannot be scored. Questions are kept in
+   * the order the service returned them.
    */
   async interestProfilerQuestions(form: InterestProfilerForm = 60): Promise<InterestProfilerQuestionSet> {
     const path = form === 30 ? 'mnm/interestprofiler/questions_30' : 'mnm/interestprofiler/questions';
     const questions: InterestProfilerQuestion[] = [];
     let answerOptions: InterestProfilerAnswerOption[] = [];
+    const seen = new Set<number>();
     for await (const page of this.pages<RawQuestionPage>(path, { start: 1, end: form })) {
       if (!Array.isArray(page.question) || !Array.isArray(page.answer_option)) {
         throw new OnetApiError(`Malformed Interest Profiler page from ${path}`, 0, this.url(path), page);
       }
       answerOptions = page.answer_option.map((o) => ({ value: o.value, name: o.name }));
-      for (const q of page.question) {
-        questions.push({ index: q.index, area: q.area as RiasecArea, text: q.text });
+      for (const q of page.question as unknown[]) {
+        const fail = (why: string) => new OnetApiError(`Malformed Interest Profiler question from ${path}: ${why}`, 0, this.url(path), q);
+        if (typeof q !== 'object' || q === null) throw fail('not an object');
+        const { index, area, text } = q as Record<string, unknown>;
+        if (typeof index !== 'number' || !Number.isInteger(index) || index < 1 || index > form) {
+          throw fail(`question index must be an integer 1 to ${form}; got ${JSON.stringify(index)}`);
+        }
+        if (seen.has(index)) throw fail(`duplicate question index ${index}`);
+        if (typeof area !== 'string' || !(RIASEC_AREAS as readonly string[]).includes(area)) {
+          throw fail(`question ${index} has area ${JSON.stringify(area)}, not one of ${RIASEC_AREAS.join(', ')}`);
+        }
+        if (typeof text !== 'string' || text === '') throw fail(`question ${index} has no text`);
+        seen.add(index);
+        questions.push({ index, area: area as RiasecArea, text });
       }
     }
+    // With every index a distinct integer in 1..form, the count check below
+    // also proves the set is exactly 1..form with none missing.
     if (questions.length !== form) {
       throw new OnetApiError(`Expected ${form} Interest Profiler questions, got ${questions.length}`, 0, this.url(path), null);
     }

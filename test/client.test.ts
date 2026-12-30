@@ -356,6 +356,50 @@ describe('Interest Profiler', () => {
     await expect(c.interestProfilerQuestions(30)).rejects.toThrow(/Malformed/);
   });
 
+  const page60 = (question: unknown[]) => ({ start: 1, end: 60, total: 60, answer_option: options, question });
+  const sixty = () => Array.from({ length: 60 }, (_, i) => q(i + 1));
+
+  it('throws when a question index is repeated, so another is missing', async () => {
+    const question = sixty();
+    question[59] = { ...q(60), index: 59 };
+    const { client: c } = client({ '/mnm/interestprofiler/questions': () => json(page60(question)) });
+    await expect(c.interestProfilerQuestions()).rejects.toThrow(/duplicate question index 59/);
+  });
+
+  it('throws when a question index is outside 1..form or not an integer', async () => {
+    for (const bad of [0, 61, 1.5, '7', null]) {
+      const question: unknown[] = sixty();
+      question[6] = { ...q(7), index: bad };
+      const { client: c } = client({ '/mnm/interestprofiler/questions': () => json(page60(question)) });
+      await expect(c.interestProfilerQuestions()).rejects.toThrow(/question index must be an integer 1 to 60/);
+    }
+  });
+
+  it('throws when a question area is not one of the six RIASEC areas', async () => {
+    for (const bad of ['Realistic', 'R', '', undefined]) {
+      const question: unknown[] = sixty();
+      question[0] = { ...q(1), area: bad };
+      const { client: c } = client({ '/mnm/interestprofiler/questions': () => json(page60(question)) });
+      await expect(c.interestProfilerQuestions()).rejects.toThrow(/question 1 has area/);
+    }
+  });
+
+  it('throws when a question has no text or is not an object', async () => {
+    for (const bad of [{ ...q(3), text: '' }, { index: 3, area: 'realistic' }, null, 'q3']) {
+      const question: unknown[] = sixty();
+      question[2] = bad;
+      const { client: c } = client({ '/mnm/interestprofiler/questions': () => json(page60(question)) });
+      await expect(c.interestProfilerQuestions()).rejects.toThrow(OnetApiError);
+    }
+  });
+
+  it('accepts a complete set whose pages arrive out of index order', async () => {
+    const { client: c } = client({ '/mnm/interestprofiler/questions': () => json(page60(sixty().reverse())) });
+    const set = await c.interestProfilerQuestions();
+    expect(set.questions).toHaveLength(60);
+    expect(set.questions[0]!.index).toBe(60);
+  });
+
   it('scores a positional answer array through the hosted scorer', async () => {
     const results = {
       careers: `${BASE}/mnm/interestprofiler/careers?realistic=27&investigative=13&artistic=23&social=25&enterprising=14&conventional=14`,
