@@ -14,11 +14,14 @@ Behavior changes:
   fit. Required: an occupation's string `code` and `title`, a job zone
   `code` that is an integer 1 to 5, an outlook's `outlook.category`, and a
   string `code` and `title` on every search hit. Any other typed field may
-  be absent but must have the right type when present. `get`, `summary`
+  be absent or null but must have the right type otherwise, so for those
+  fields the types are still stricter than the checks. `get`, `summary`
   and `careerReport` stay unchecked.
 - `JobOutlook.salary` is now optional in the type, as it is in the O\*NET
   reference. Code that reads `outlook.salary.annual_median` needs `?.`.
-- `search` returns `career: []` when the service leaves the list out.
+- `search` returns `career: []` when the service leaves the list out, and
+  `search` and `occupation` fill in `tags: {}` on any hit or occupation
+  that has none.
 
 ## 0.2.0
 

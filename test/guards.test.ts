@@ -17,7 +17,8 @@ describe('shape checks', () => {
     expect(checkOccupation({ ...occ, anything_new: [1, 2] })).toBeNull();
     expect(checkOccupation({ title: 'Civil Engineers' })).toMatch(/code must be a string; got nothing/);
     expect(checkOccupation({ ...occ, title: 5 })).toMatch(/title must be a string; got 5/);
-    expect(checkOccupation({ ...occ, description: null })).toMatch(/description must be a string/);
+    expect(checkOccupation({ ...occ, description: null, also_see: null })).toBeNull();
+    expect(checkOccupation({ ...occ, description: 7 })).toMatch(/description must be a string/);
     expect(checkOccupation({ ...occ, tags: [] })).toMatch(/tags must be an object/);
     expect(checkOccupation({ ...occ, bright_outlook: 'grow' })).toMatch(/bright_outlook must be an array/);
     expect(checkOccupation({ ...occ, bright_outlook: [{ title: 'Grow Rapidly' }] })).toMatch(/bright_outlook\[0\]\.code must be a string/);
@@ -38,6 +39,9 @@ describe('shape checks', () => {
     expect(checkJobOutlook({ outlook, salary: { soc_code: '49-9021', annual_median_over: 239200, hourly_median: 28.75 } })).toBeNull();
     expect(checkJobOutlook({ salary: {} })).toMatch(/outlook must be an object; got nothing/);
     expect(checkJobOutlook({ outlook: {} })).toMatch(/outlook\.category must be a string/);
+    expect(checkJobOutlook({ outlook, salary: null })).toBeNull();
+    expect(checkJobOutlook({ outlook, salary: { soc_code: '49-9021', note: 'estimate', unit: { a: 1 } } })).toBeNull();
+    expect(checkJobOutlook({ outlook, salary: { hourly_90th_percentile_over: 'high' } })).toMatch(/salary\.hourly_90th_percentile_over must be a number/);
     expect(checkJobOutlook({ outlook, salary: [] })).toMatch(/salary must be an object/);
     expect(checkJobOutlook({ outlook, salary: { annual_median: '59810' } })).toMatch(/salary\.annual_median must be a number; got "59810"/);
     expect(checkJobOutlook({ outlook, salary: { soc_code: 499021 } })).toMatch(/salary\.soc_code must be a string/);
@@ -72,6 +76,17 @@ describe('typed reports refuse a malformed body', () => {
     expect(err).toBeInstanceOf(OnetApiError);
     expect(err).toMatchObject({ status: 0, body: { career: 'none' } });
     expect((err as OnetApiError).url).toContain('/mnm/search?keyword=architect');
+  });
+
+  it('search and occupation fill in empty tags when the service leaves them out', async () => {
+    const { client: c } = client({
+      '/mnm/search': () => json({ start: 1, end: 1, total: 1, career: [{ code: '17-1011.00', title: 'Architects' }] }),
+      '/online/occupations/17-2051.00/': () => json({ code: '17-2051.00', title: 'Civil Engineers', also_see: [{ code: '17-2051.01', title: 'Transportation Engineers' }] }),
+    });
+    expect((await c.search('architect')).career[0]!.tags).toEqual({});
+    const o = await c.occupation('17-2051.00');
+    expect(o.tags).toEqual({});
+    expect(o.also_see![0]!.tags).toEqual({});
   });
 
   it('search fills in an empty career list when the service leaves it out', async () => {

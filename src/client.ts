@@ -366,9 +366,10 @@ export class OnetClient {
     if (!keyword.trim()) throw new TypeError('search keyword must not be empty');
     const query: Query = { keyword, start: options.start, end: options.end };
     const page = await this.checked<SearchPage>('mnm/search', query, 'search page', checkSearchPage);
-    // A search with no hits has been seen without a `career` list; fill it in
-    // so the type holds.
-    if (page.career === undefined) page.career = [];
+    // The check lets `career` and a hit's `tags` be absent; fill in empty
+    // ones so the type holds and `hit.tags.bright_outlook` cannot throw.
+    page.career ??= [];
+    for (const hit of page.career) hit.tags ??= {};
     return page;
   }
 
@@ -392,7 +393,10 @@ export class OnetClient {
 
   /** Occupation overview (`/online/occupations/{code}/`): title, description, Bright Outlook categories, report links. */
   async occupation(code: string): Promise<Occupation> {
-    return this.checked<Occupation>(`online/occupations/${assertOnetCode(code)}/`, undefined, 'occupation', checkOccupation);
+    const occupation = await this.checked<Occupation>(`online/occupations/${assertOnetCode(code)}/`, undefined, 'occupation', checkOccupation);
+    occupation.tags ??= {};
+    for (const hit of occupation.also_see ?? []) hit.tags ??= {};
+    return occupation;
   }
 
   /** Job Zone 1 to 5 with its education, experience and training text. */
