@@ -149,7 +149,7 @@ describe('My Next Move', () => {
     const outlook = await c.careerOutlook('49-9021.00');
     expect(outlook.outlook.category).toBe('Bright');
     expect(outlook.bright_outlook?.[0]?.code).toBe('grow');
-    expect(outlook.salary.annual_median).toBe(59810);
+    expect(outlook.salary?.annual_median).toBe(59810);
   });
 
   it('careerReport reaches any other mnm section', async () => {

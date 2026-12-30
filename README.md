@@ -24,7 +24,7 @@ const hit = await onet.resolveCode('mechanical engineer');       // { code: '17-
 const s = await onet.occupationSummary('17-2141.00');
 s.occupation.description;                                         // the O*NET OnLine overview
 s.jobZone?.code;                                                  // 1 to 5
-s.outlook?.salary.annual_median;                                  // BLS OES, dollars
+s.outlook?.salary?.annual_median;                                 // BLS OES, dollars
 s.outlook?.bright_outlook?.map((b) => b.title);                   // ['Grow Rapidly', ...] when any apply
 s.interests?.hollandCode;                                         // 'RIC'
 s.errors;                                                         // { outlook?: OnetApiError, ... }
@@ -85,6 +85,7 @@ Every code parameter is validated against `NN-NNNN.NN` and trimmed before a URL 
 - **One 429 retry after 200 ms**, O\*NET's documented guidance, then the error. The service is best-effort; batch jobs should add their own delays and stay under 5 requests per second and 50,000 per day.
 - **Scored resources in one page.** Details reports default to 10 elements per page; the client asks for 500 (the largest observed resource is 57 work-context elements) and still follows `next` if the service splits.
 - **No partial scores.** `interests` returns `scores: null` unless all six areas came back; `interestProfilerQuestions` throws unless the full form arrived (indices 1..form, each once, each with a RIASEC area and text); `interestProfilerResults` throws if an area is missing. Storing a partial RIASEC profile as if complete was a real bug upstream.
+- **Typed means checked.** `occupation`, `jobZone`, `careerOutlook` and `search` throw `OnetApiError` when the body lacks the fields the report is useless without (code and title, the zone number, the outlook category) or carries a typed field with the wrong type. Absent optional fields and unknown extra fields are fine. `get`, `summary` and `careerReport` return the body unchecked.
 - **Known-code verification.** `occupation(code)` is the way to confirm a code you already hold; title search takes O\*NET's top hit, and on titles that are not O\*NET titles that hit is often a different occupation (16 of 87 cards in one audit). Prefer a known code over a search when you have one.
 - **Field names as the service sends them.** `annual_median` and friends, `importance` on skills but `context` on work context and `occupational_interest` on interests, `_over` fields when a BLS estimate exceeds the published maximum. The types say which field each resource carries.
 

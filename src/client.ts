@@ -19,6 +19,7 @@
  * https://services.onetcenter.org/help/license_data.
  */
 import { assertOnetCode, assertResource } from './codes.js';
+import { checkJobOutlook, checkJobZone, checkOccupation, checkSearchPage } from './guards.js';
 import {
   answersToString,
   type InterestProfilerAnswerOption,
@@ -141,12 +142,14 @@ export type OutlookCategory = 'Bright' | 'Average' | 'Below Average';
 /**
  * `/mnm/careers/{code}/job_outlook`. Salary figures are BLS OES estimates in
  * dollars; when an estimate exceeds the published maximum the service sends
- * the `_over` field instead of the base one.
+ * the `_over` field instead of the base one. `salary` and `bright_outlook`
+ * are optional in the service's reference; `outlook` is not.
  */
 export interface JobOutlook {
   outlook: { category: OutlookCategory | string; description: string };
   bright_outlook?: BrightOutlookCategory[];
-  salary: {
+  /** Absent when the service has no wage estimates for the occupation. */
+  salary?: {
     soc_code: string;
     annual_10th_percentile?: number;
     annual_10th_percentile_over?: number;
@@ -293,6 +296,18 @@ export class OnetClient {
     return this.getUrl<T>(this.url(path, query));
   }
 
+  /**
+   * GET a typed report and check its shape (see guards.ts). A body that does
+   * not fit throws `OnetApiError` with status 0 and the body attached, rather
+   * than coming back typed as something it is not.
+   */
+  private async checked<T>(path: string, query: Query | undefined, what: string, check: (body: unknown) => string | null): Promise<T> {
+    const body = await this.get<unknown>(path, query);
+    const reason = check(body);
+    if (reason) throw new OnetApiError(`Malformed ${what} from ${path}: ${reason}`, 0, this.url(path, query), body);
+    return body as T;
+  }
+
   private async getUrl<T>(url: string): Promise<T> {
     const headers: Record<string, string> = { 'X-API-Key': this.apiKey, Accept: 'application/json' };
     if (this.userAgent) headers['User-Agent'] = this.userAgent;
@@ -349,18 +364,23 @@ export class OnetClient {
   /** Keyword search over My Next Move careers (`/mnm/search`). Closest match first; 20 per page by default. */
   async search(keyword: string, options: { start?: number; end?: number } = {}): Promise<SearchPage> {
     if (!keyword.trim()) throw new TypeError('search keyword must not be empty');
-    return this.get<SearchPage>('mnm/search', { keyword, start: options.start, end: options.end });
+    const query: Query = { keyword, start: options.start, end: options.end };
+    const page = await this.checked<SearchPage>('mnm/search', query, 'search page', checkSearchPage);
+    // A search with no hits has been seen without a `career` list; fill it in
+    // so the type holds.
+    if (page.career === undefined) page.career = [];
+    return page;
   }
 
   /** The top search hit for a title, or null when nothing matched. */
   async resolveCode(title: string): Promise<Career | null> {
     const page = await this.search(title, { end: 1 });
-    return page.career?.[0] ?? null;
+    return page.career[0] ?? null;
   }
 
   /** Outlook category, Bright Outlook categories and BLS salary figures (`/mnm/careers/{code}/job_outlook`). */
   async careerOutlook(code: string): Promise<JobOutlook> {
-    return this.get<JobOutlook>(`mnm/careers/${assertOnetCode(code)}/job_outlook`);
+    return this.checked<JobOutlook>(`mnm/careers/${assertOnetCode(code)}/job_outlook`, undefined, 'job outlook', checkJobOutlook);
   }
 
   /** Any other My Next Move career report (`knowledge`, `skills`, `abilities`, `personality`, `technology`, `education`, `check_out_my_state`, `explore_more`), untyped. */
@@ -372,12 +392,12 @@ export class OnetClient {
 
   /** Occupation overview (`/online/occupations/{code}/`): title, description, Bright Outlook categories, report links. */
   async occupation(code: string): Promise<Occupation> {
-    return this.get<Occupation>(`online/occupations/${assertOnetCode(code)}/`);
+    return this.checked<Occupation>(`online/occupations/${assertOnetCode(code)}/`, undefined, 'occupation', checkOccupation);
   }
 
   /** Job Zone 1 to 5 with its education, experience and training text. */
   async jobZone(code: string): Promise<JobZone> {
-    return this.get<JobZone>(`online/occupations/${assertOnetCode(code)}/summary/job_zone`);
+    return this.checked<JobZone>(`online/occupations/${assertOnetCode(code)}/summary/job_zone`, undefined, 'job zone', checkJobZone);
   }
 
   /** Any summary report, untyped (`/online/occupations/{code}/summary/{resource}`). */

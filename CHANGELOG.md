@@ -9,6 +9,16 @@ Behavior changes:
   one of the six RIASEC areas, or its `text` is missing or empty. It used
   to check only the question count, so a duplicated index or an unknown
   area passed through typed as valid.
+- `occupation`, `jobZone`, `careerOutlook` and `search` check the response
+  shape and throw `OnetApiError` (status 0, body attached) when it does not
+  fit. Required: an occupation's string `code` and `title`, a job zone
+  `code` that is an integer 1 to 5, an outlook's `outlook.category`, and a
+  string `code` and `title` on every search hit. Any other typed field may
+  be absent but must have the right type when present. `get`, `summary`
+  and `careerReport` stay unchecked.
+- `JobOutlook.salary` is now optional in the type, as it is in the O\*NET
+  reference. Code that reads `outlook.salary.annual_median` needs `?.`.
+- `search` returns `career: []` when the service leaves the list out.
 
 ## 0.2.0
 
