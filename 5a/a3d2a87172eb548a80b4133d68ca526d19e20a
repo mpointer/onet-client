@@ -1,0 +1,23 @@
+package.json
+  s_691d02f3ec1dec::t_6cc61425bf4276 3
+CHANGELOG.md
+  s_691d02f3ec1dec::t_6cc61425bf4276 3
+package-lock.json
+  s_691d02f3ec1dec::t_c5a34d34ad6a9f 3,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5aa3d2a87172eb548a80b4133d68ca526d19e20a",
+  "prompts": {},
+  "sessions": {
+    "s_691d02f3ec1dec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a580c4f7-2f37-4925-9868-9deaa78ca43e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Mike Pointer <mpointer@gmail.com>"
+    }
+  }
+}
