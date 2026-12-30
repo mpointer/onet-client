@@ -1,0 +1,23 @@
+test/client.test.ts
+  s_691d02f3ec1dec::t_fea31ffba360a8 359-402
+src/client.ts
+  s_691d02f3ec1dec::t_e2552bad942b7d 449-453,459,465-478,481-482
+CHANGELOG.md
+  s_691d02f3ec1dec::t_e2552bad942b7d 3-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3c9757ccb0b73b3a72b266287371eb46366dc8dc",
+  "prompts": {},
+  "sessions": {
+    "s_691d02f3ec1dec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a580c4f7-2f37-4925-9868-9deaa78ca43e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Mike Pointer <mpointer@gmail.com>"
+    }
+  }
+}
